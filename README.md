@@ -1,32 +1,54 @@
-# security-check
+# SecurityCheck · 安卓安全检查 App（学习版）
 
-安卓安全检查示例 App（Kotlin 原生）。只读取系统允许公开的状态与权限信息，**不做全盘查杀、不判定病毒**。
+一个 Kotlin 原生安卓示例项目，**只读取系统允许公开的真实信息**，不做全盘查杀、不判定病毒。
 
-## 状态
+## 能真实检查什么
 
-仓库已初始化，源码将分批推送。
+- 锁屏是否设置了安全密码 / 生物识别
+- 开发者选项是否开启
+- 当前连接的 Wi‑Fi 名称
+- 本机自身的相机、定位、通讯录权限是否已授予
+- 列出第三方已安装应用，并标注其**声明**的敏感权限（相机、定位、麦克风、通讯录、短信等）
 
-## 计划结构
+## 明确做不到（不要在界面上假装能做到）
+
+- 全盘扫描病毒 / 木马
+- 读取其他应用的权限授予状态（系统隐私保护，普通应用拿不到）
+- 删除、禁用其他应用
+- 修改系统防火墙或关闭其他应用的摄像头
+- 给某个应用贴「病毒 / 安全」标签
+
+> 普通应用能做的只是基础状态与权限梳理；真正的恶意软件检测需要系统级能力或正规安全厂商 SDK。
+
+## 如何运行
+
+1. 安装 Android Studio（建议 Hedgehog 或更新版本）。
+2. 打开本目录 `SecurityCheck`（包含 `settings.gradle` 的根目录）。
+3. 等待 Gradle 同步完成，用真机或模拟器运行（minSdk 26 / Android 8.0）。
+
+## 权限说明
+
+- `QUERY_ALL_PACKAGES`：用于读取已安装应用列表。**Google Play 对该权限审核很严**，学习调试可以用；若打算上架，需要确认用途符合商店政策，或改用 `<queries>` 按包名可见性声明。
+- `ACCESS_FINE_LOCATION`：读取当前 Wi‑Fi 名称时系统要求定位权限。
+
+## 项目结构
 
 ```
-app/
+SecurityCheck/
+├── settings.gradle
 ├── build.gradle
-└── src/main/
-    ├── AndroidManifest.xml
-    ├── java/com/example/securitycheck/   # MainActivity、SecurityChecker、AppAdapter 等
-    └── res/                              # 布局与字符串
-build.gradle
-settings.gradle
+├── gradle.properties
+└── app/
+    └── src/main/
+        ├── AndroidManifest.xml
+        ├── java/com/example/securitycheck/
+        │   ├── MainActivity.kt        # 界面与检查流程
+        │   ├── SecurityChecker.kt     # 真实状态检查逻辑
+        │   ├── AppInfo.kt            # 应用信息数据类
+        │   └── AppAdapter.kt          # 应用列表适配器
+        └── res/layout/               # 卡片式界面布局
 ```
 
-## 边界
+## 合规提醒
 
-普通应用能做的只是基础状态与权限梳理：锁屏与生物识别、开发者选项、当前 Wi-Fi、自身权限授予情况、第三方应用的**声明**权限。以下能力普通应用拿不到，界面里不会假装能做：全盘病毒扫描、读取其他应用的实际权限授予状态、删除或禁用其他应用、修改系统防火墙。
-
-## 本地运行
-
-1. 安装 Android Studio（Hedgehog 或更新版本）
-2. 用 Android Studio 打开本工程根目录
-3. 连真机或启动模拟器后直接运行 `app` 模块
-
-签名文件、`local.properties` 不入库，见 `.gitignore`。
+不要把本 App 伪装成系统自带安全中心，不要用吓人的红色警告诱导用户；展示的每一项结果都必须来自系统真实返回，拿不到就标「未知」。
