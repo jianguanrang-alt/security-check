@@ -46,7 +46,7 @@ class SecurityChecker(private val context: Context) {
             "android.permission.READ_CALENDAR" to "日历"
         )
 
-        /** root 常见痕迹（只查这几条路径，查不到不代表绕对干净） */
+        /** root 常见痕迹（只查这几条路径，查不到不代表绝对干净） */
         private val ROOT_PATHS = listOf(
             "/system/bin/su",
             "/system/xbin/su",
@@ -183,7 +183,7 @@ class SecurityChecker(private val context: Context) {
             CheckResult(
                 "root 迹象",
                 true,
-                "常见 su 路径均不存在（只能说明这几处没有，不代表绕对没 root）"
+                "常见 su 路径均不存在（只能说明这几处没有，不代表绝对没 root）"
             )
         } else {
             CheckResult(
