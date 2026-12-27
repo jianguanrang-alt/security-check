@@ -6,7 +6,7 @@
 
 | 版本 | 目录 | 说明 |
 |---|---|---|
-| **安卓版**（本文档） | 仓库根目录 | Kotlin + Compose，minSdk 26 / targetSdk 34 |
+| **安卓版**（本文档） | 仓库根目录 | Kotlin + AppCompat，minSdk 26 / targetSdk 34 |
 | 桌面版（Windows） | `desktop/` | Compose Desktop，可打包免安装 exe，见 `desktop/README.md` |
 
 ## 能真实检查什么（共 6 项）
@@ -33,7 +33,7 @@
 ## 如何运行
 
 1. 安装 Android Studio（建议 Hedgehog 或更新版本）。
-2. 打开本目录（包含 `settings.gradle.kts` 的根目录）。
+2. 打开本目录（包含 `settings.gradle` 的根目录）。
 3. 等待 Gradle 同步完成，用真机运行（minSdk 26 / Android 8.0）。
 
 ### 命令行构建
@@ -45,6 +45,14 @@ chmod +x gradlew            # 首次 clone 后执行一次：接口推送不带�
 ```
 
 Windows 用 `gradlew.bat`。Gradle Wrapper 与 `gradle-wrapper.jar` 已随仓库提供（Gradle 8.7），不需要再本地生成。
+
+### 自动构建（GitHub Actions）
+
+推送到 `main`、提 PR，或在 Actions 页手动运行 `Android CI`，都会用 JDK 17 编译一次 debug APK：
+
+- 构建完成后在 **Actions → 对应运行记录 → Artifacts** 下载 `security-check-debug-apk`（保留 14 天）
+- 工作流文件：`.github/workflows/android.yml`；它会顺带核对产物里有没有 `AndroidManifest.xml` 和 `classes*.dex`，不合格直接判失败
+- 只出 debug 包，不做 Release 发布（发布需要人工定版本号）
 
 ### 实测构建结果（2026-12，Windows + Android Studio 2025.2.2 + JDK 21）
 
@@ -66,11 +74,13 @@ Windows 用 `gradlew.bat`。Gradle Wrapper 与 `gradle-wrapper.jar` 已随仓库
 
 ```
 SecurityCheck/
-├── settings.gradle.kts
-├── build.gradle.kts
+├── settings.gradle
+├── build.gradle                      # AGP 8.2.2 + Kotlin 1.9.22
 ├── gradle.properties
 ├── gradlew / gradlew.bat
-├── gradle/wrapper/
+├── gradle/wrapper/                   # Gradle 8.7
+├── LICENSE                           # MIT
+├── .github/workflows/android.yml     # 自动编译 debug APK
 ├── app/
 │   └── src/main/
 │       ├── AndroidManifest.xml
@@ -82,6 +92,10 @@ SecurityCheck/
 │       └── res/layout/                # 卡片式界面布局
 └── desktop/                           # Windows 桌面版（Compose Desktop）
 ```
+
+## 许可证
+
+MIT，见 `LICENSE`。
 
 ## 合规提醒
 
