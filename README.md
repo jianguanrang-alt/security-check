@@ -6,24 +6,32 @@
 
 | 版本 | 目录 | 说明 |
 |---|---|---|
-| **安卓版**（本文档） | 仓库根目录 | Kotlin + AppCompat，minSdk 26 / targetSdk 34 |
-| 桌面版（Windows） | `desktop/` | Compose Desktop，可打包免安装 exe，见 `desktop/README.md` |
+| **安卓版**（本文档） | 仓库根目录 | Kotlin + AppCompat，minSdk 26 / targetSdk 34，**12 项检查** |
+| 桌面版（Windows） | `desktop/` | Compose Desktop，可打包免安装 exe，6 项检查，见 `desktop/README.md` |
 
-## 能真实检查什么（共 6 项）
+## 能真实检查什么（安卓版共 12 项）
 
-1. 锁屏是否设置了安全密码 / 生物识别
-2. 开发者选项是否开启
-3. 当前连接的 Wi‑Fi 名称与加密方式
-4. 本机自身的相机权限是否已授予
-5. 本机自身的定位权限是否已授予
-6. 列出第三方已安装应用，并标注其**声明**的敏感权限（相机、定位、麦克风、通讯录、短信等）
+| # | 检查项 | 读的是什么 | 判定 |
+|---|---|---|---|
+| 1 | 锁屏密码 | `KeyguardManager.isDeviceSecure` | 没设锁屏＝建议处理 |
+| 2 | 开发者选项 | `Settings.Global.DEVELOPMENT_SETTINGS_ENABLED` | 开启＝建议处理 |
+| 3 | USB 调试 | `Settings.Global.ADB_ENABLED` | 开启＝建议处理 |
+| 4 | 未知来源安装 | `PackageManager.canRequestPackageInstalls` | 允许＝建议处理 |
+| 5 | 系统补丁 | `Build.VERSION.SECURITY_PATCH` | 超过 12 个月＝建议处理 |
+| 6 | root 迹象 | 6 条常见 su 路径是否存在 | 命中＝建议处理 |
+| 7 | 自动锁屏 | `SCREEN_OFF_TIMEOUT` | >5 分钟＝建议处理，1–5 分钟＝提示 |
+| 8 | 无障碍服务 | `ENABLED_ACCESSIBILITY_SERVICES` | 有启用＝未知（列出前 3 个来源） |
+| 9 | 当前 Wi‑Fi | `WifiManager.connectionInfo.ssid` | 只报名字，不下结论 |
+| 10–12 | 相机 / 定位 / 通讯录权限 | `checkSelfPermission` | 已授予＝通过（本机自身权限） |
 
 结果分三档：**通过 / 风险 / 未知**。系统不返回、普通应用读不到的，一律标「未知」，不硬写成「正常」。
+
+另外还会列出**第三方已安装应用**，并标注它们**声明**了哪些敏感权限（相机、麦克风、定位、通讯录、短信、通话、存储、设备标识、传感器、日历）。
 
 ## 明确做不到（不要在界面上假装能做到）
 
 - 全盘扫描病毒 / 木马
-- 读取其他应用的权限授予状态（系统隐私保护，普通应用拿不到）
+- 读取其他应用的权限**授予**状态（只能读到它们声明的权限，系统隐私保护）
 - 删除、禁用其他应用
 - 修改系统防火墙或关闭其他应用的摄像头
 - 给某个应用贴「病毒 / 安全」标签
@@ -54,15 +62,13 @@ Windows 用 `gradlew.bat`。Gradle Wrapper 与 `gradle-wrapper.jar` 已随仓库
 - 工作流文件：`.github/workflows/android.yml`；它会顺带核对产物里有没有 `AndroidManifest.xml` 和 `classes*.dex`，不合格直接判失败
 - 只出 debug 包，不做 Release 发布（发布需要人工定版本号）
 
-### 实测构建结果（2026-12，Windows + Android Studio 2025.2.2 + JDK 21）
+### 构建结果参考
 
 | 项 | 值 |
 |---|---|
-| 产物 | `app/build/outputs/apk/debug/app-debug.apk` |
-| 大小 | 5.31 MB（5,568,289 B） |
 | 包名 | `com.example.securitycheck` |
-| 版本 | 1.0（versionCode 1） |
-| 结构 | 4 个 `classes*.dex`、`resources.arsc` 齐全、884 个条目 |
+| 当前版本 | 1.1（versionCode 2），12 项检查 |
+| 上一版实测（1.0） | 5.31 MB（5,568,289 B）、4 个 `classes*.dex`、`resources.arsc` 齐全、884 条目 |
 | 签名 | debug 签名（只有 v2，没有 v1 —— 正常，能装） |
 
 ## 权限说明
@@ -86,7 +92,7 @@ SecurityCheck/
 │       ├── AndroidManifest.xml
 │       ├── java/com/example/securitycheck/
 │       │   ├── MainActivity.kt        # 界面与检查流程
-│       │   ├── SecurityChecker.kt     # 真实状态检查逻辑
+│       │   ├── SecurityChecker.kt     # 12 项真实状态检查
 │       │   ├── AppInfo.kt             # 应用信息数据类
 │       │   └── AppAdapter.kt          # 应用列表适配器
 │       └── res/layout/                # 卡片式界面布局
