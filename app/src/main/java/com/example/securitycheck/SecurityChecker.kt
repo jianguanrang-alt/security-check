@@ -7,6 +7,9 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 /**
  * 真实安全状态检查。
@@ -42,12 +45,28 @@ class SecurityChecker(private val context: Context) {
             "android.permission.BODY_SENSORS" to "传感器",
             "android.permission.READ_CALENDAR" to "日历"
         )
+
+        /** root 常见痕迹（只查这几条路径，查不到不代表绕对干净） */
+        private val ROOT_PATHS = listOf(
+            "/system/bin/su",
+            "/system/xbin/su",
+            "/sbin/su",
+            "/su/bin/su",
+            "/system/xbin/daemonsu",
+            "/system/app/Superuser.apk"
+        )
     }
 
-    /** 运行全部本地检查项 */
+    /** 运行全部本地检查项（共 12 项） */
     fun runAll(): List<CheckResult> = listOf(
         checkLockScreen(),
         checkDeveloperOptions(),
+        checkAdbDebugging(),
+        checkUnknownSources(),
+        checkSecurityPatch(),
+        checkRootTraces(),
+        checkScreenTimeout(),
+        checkAccessibility(),
         checkWifiSecurity(),
         checkSelfPermission("相机", android.Manifest.permission.CAMERA),
         checkSelfPermission("定位", android.Manifest.permission.ACCESS_FINE_LOCATION),
@@ -83,6 +102,140 @@ class SecurityChecker(private val context: Context) {
         )
     }
 
+    /** USB 调试：开着时，连着数据线的电脑可以直接操作本机 */
+    private fun checkAdbDebugging(): CheckResult {
+        val enabled = Settings.Global.getInt(
+            context.contentResolver,
+            Settings.Global.ADB_ENABLED,
+            0
+        ) == 1
+        return CheckResult(
+            title = "USB 调试",
+            passed = !enabled,
+            detail = if (enabled) "USB 调试已开启，接上电脑后对方可直接操作本机，日常使用建议关闭"
+            else "USB 调试未开启"
+        )
+    }
+
+    /** 是否允许「安装未知来源应用」 */
+    private fun checkUnknownSources(): CheckResult {
+        val pm = context.packageManager
+        val allowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            pm.canRequestPackageInstalls()
+        } else {
+            @Suppress("DEPRECATION")
+            Settings.Secure.getInt(
+                context.contentResolver,
+                Settings.Secure.INSTALL_NON_MARKET_APPS,
+                0
+            ) == 1
+        }
+        return CheckResult(
+            title = "未知来源安装",
+            passed = !allowed,
+            detail = if (allowed) "已允许安装未知来源应用，容易装上仿冒或捆绑软件，建议关闭"
+            else "未允许安装未知来源应用"
+        )
+    }
+
+    /** 系统安全补丁级别：太旧说明长期没打补丁 */
+    private fun checkSecurityPatch(): CheckResult {
+        val patch = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Build.VERSION.SECURITY_PATCH.orEmpty()
+        } else {
+            ""
+        }
+        if (patch.isBlank()) {
+            return CheckResult("系统补丁", null, "系统没有提供安全补丁级别，无法判断")
+        }
+        val date = try {
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(patch)
+        } catch (e: Exception) {
+            null
+        } ?: return CheckResult("系统补丁", null, "补丁日期「$patch」无法解析，请自行到系统更新里确认")
+
+        val days = (System.currentTimeMillis() - date.time) / (1000L * 60 * 60 * 24)
+        val months = days / 30
+        return when {
+            months > 12 -> CheckResult(
+                "系统补丁",
+                false,
+                "补丁级别 $patch，距今约 $months 个月，已明显落后，建议尽快检查系统更新"
+            )
+            else -> CheckResult(
+                "系统补丁",
+                true,
+                "补丁级别 $patch，距今约 $months 个月"
+            )
+        }
+    }
+
+    /** root 痕迹：只查常见 su 路径 */
+    private fun checkRootTraces(): CheckResult {
+        val found = ROOT_PATHS.filter { path ->
+            try {
+                File(path).exists()
+            } catch (e: Exception) {
+                false
+            }
+        }
+        return if (found.isEmpty()) {
+            CheckResult(
+                "root 迹象",
+                true,
+                "常见 su 路径均不存在（只能说明这几处没有，不代表绕对没 root）"
+            )
+        } else {
+            CheckResult(
+                "root 迹象",
+                false,
+                "发现可疑文件：${found.joinToString("、")}，设备可能已被 root"
+            )
+        }
+    }
+
+    /** 自动锁屏时间：越短越不容易被旁人翻看 */
+    private fun checkScreenTimeout(): CheckResult {
+        val ms = Settings.System.getInt(
+            context.contentResolver,
+            Settings.System.SCREEN_OFF_TIMEOUT,
+            -1
+        )
+        if (ms <= 0) {
+            return CheckResult("自动锁屏", null, "读取不到自动锁屏时间，请到「显示 → 休眠」里自查")
+        }
+        val seconds = ms / 1000
+        val desc = if (seconds < 60) "$seconds 秒" else "${seconds / 60} 分钟"
+        return when {
+            seconds <= 60 -> CheckResult("自动锁屏", true, "屏幕 $desc 后自动锁定")
+            seconds <= 300 -> CheckResult("自动锁屏", null, "屏幕 $desc 后自动锁定，建议缩到 1 分钟以内")
+            else -> CheckResult("自动锁屏", false, "屏幕 $desc 后自动锁定，离开时很容易被旁人翻看，建议缩短")
+        }
+    }
+
+    /** 无障碍服务：能读取屏幕内容，只报数量与来源，不替用户判断可信与否 */
+    private fun checkAccessibility(): CheckResult {
+        val raw = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val services = raw.split(':').map { it.trim() }.filter { it.isNotEmpty() }
+        if (services.isEmpty()) {
+            return CheckResult("无障碍服务", true, "没有启用任何无障碍服务")
+        }
+        val names = services
+            .map { it.substringBefore('/') }
+            .distinct()
+            .take(3)
+            .joinToString("、")
+        val more = if (services.size > 3) " 等 ${services.size} 个" else ""
+        return CheckResult(
+            "无障碍服务",
+            null,
+            "已启用：$names$more。无障碍能读取屏幕内容，不是自己装的建议逐项确认来源"
+        )
+    }
+
     private fun checkWifiSecurity(): CheckResult {
         @Suppress("DEPRECATION")
         val wifi = context.applicationContext
@@ -103,8 +256,7 @@ class SecurityChecker(private val context: Context) {
         return CheckResult(
             title = "本机 $label 权限",
             passed = granted,
-            detail = if (granted) "已授予「$label」权限"
-            else "未授予「$label」权限"
+            detail = if (granted) "已授予「$label」权限" else "未授予「$label」权限"
         )
     }
 
