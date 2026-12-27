@@ -26,6 +26,16 @@
 2. 打开本目录 `SecurityCheck`（包含 `settings.gradle` 的根目录）。
 3. 等待 Gradle 同步完成，用真机或模拟器运行（minSdk 26 / Android 8.0）。
 
+### 命令行构建
+
+```bash
+chmod +x gradlew            # 首次 clone 后执行一次：接口推送不带可执行位
+./gradlew assembleDebug     # 产物：app/build/outputs/apk/debug/app-debug.apk
+./gradlew installDebug      # 已连真机或模拟器时直接安装
+```
+
+Windows 用 `gradlew.bat`。`gradle/wrapper/gradle-wrapper.jar` 是二进制文件，需要在本地生成后提交（`gradle wrapper --gradle-version 8.2`）；缺这个 jar 时 `./gradlew` 会明确提示缺失并退出 1，不会静默失败。
+
 ## 权限说明
 
 - `QUERY_ALL_PACKAGES`：用于读取已安装应用列表。**Google Play 对该权限审核很严**，学习调试可以用；若打算上架，需要确认用途符合商店政策，或改用 `<queries>` 按包名可见性声明。
@@ -38,6 +48,8 @@ SecurityCheck/
 ├── settings.gradle
 ├── build.gradle
 ├── gradle.properties
+├── gradlew / gradlew.bat
+├── gradle/wrapper/
 └── app/
     └── src/main/
         ├── AndroidManifest.xml
